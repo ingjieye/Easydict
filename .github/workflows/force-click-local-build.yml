@@ -1,0 +1,50 @@
+name: Force Click local install
+
+on:
+  push:
+    branches: [build/force-click-1323749]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1323749c3e152662f88e08fb6fe50682c8c91b35
+          persist-credentials: false
+      - name: Build Easydict for Apple silicon
+        run: |
+          xcodebuild -version
+          git rev-parse HEAD
+          xcodebuild build \
+            -workspace Easydict.xcworkspace \
+            -scheme Easydict \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/EasydictBuild" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            ARCHS=arm64 \
+            EASYDICT_RELEASE_PACKAGING=YES \
+            EASYDICT_SKIP_SENTRY_UPLOAD=YES \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package application
+        run: |
+          app="$RUNNER_TEMP/EasydictBuild/Build/Products/Release/Easydict.app"
+          test -d "$app"
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
+          /usr/bin/lipo -verify_arch arm64 "$app/Contents/MacOS/Easydict"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" Easydict-1323749-arm64.zip
+          shasum -a 256 Easydict-1323749-arm64.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Easydict-1323749-arm64
+          path: |
+            Easydict-1323749-arm64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
