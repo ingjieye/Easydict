@@ -1,0 +1,53 @@
+name: Force Click cross-build with Xcode 26
+
+on:
+  push:
+    branches: [build/force-click-1323749-intel-cross]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1323749c3e152662f88e08fb6fe50682c8c91b35
+          persist-credentials: false
+      - name: Build Easydict for Apple silicon
+        run: |
+          xcodebuild -version
+          git rev-parse HEAD
+          xcodebuild build \
+            -workspace Easydict.xcworkspace \
+            -scheme Easydict \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/EasydictBuild" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            EXCLUDED_SOURCE_FILE_NAMES=Easydict-27.icon \
+            ASSETCATALOG_COMPILER_APPICON_NAME=Easydict-26 \
+            ONLY_ACTIVE_ARCH=NO \
+            ARCHS=arm64 \
+            EASYDICT_RELEASE_PACKAGING=YES \
+            EASYDICT_SKIP_SENTRY_UPLOAD=YES \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package application
+        run: |
+          app="$RUNNER_TEMP/EasydictBuild/Build/Products/Release/Easydict.app"
+          test -d "$app"
+          /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
+          /usr/bin/lipo "$app/Contents/MacOS/Easydict" -verify_arch arm64
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" Easydict-1323749-intel-cross-arm64.zip
+          shasum -a 256 Easydict-1323749-intel-cross-arm64.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Easydict-1323749-intel-cross-arm64
+          path: |
+            Easydict-1323749-intel-cross-arm64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
