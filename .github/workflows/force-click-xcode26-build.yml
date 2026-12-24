@@ -9,11 +9,11 @@ permissions:
 
 env:
   APP_ARCHIVE: Easydict-1323749-xcode26-arm64.zip
-  ARCHIVE_CACHE_KEY: easydict-1323749-arm64-xcode263-legacy-icon-v1
+  ARCHIVE_CACHE_KEY: easydict-1323749-arm64-xcode266-local-noopt-v1
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 60
     outputs:
       upload-outcome: ${{ steps.upload.outcome }}
@@ -34,7 +34,7 @@ jobs:
       - name: Build Easydict for Apple silicon
         if: steps.package-cache.outputs.cache-hit != 'true'
         env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
         run: |
           xcodebuild -version
           git rev-parse HEAD
@@ -47,6 +47,10 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             EXCLUDED_SOURCE_FILE_NAMES=Easydict-27.icon \
             ASSETCATALOG_COMPILER_APPICON_NAME=Easydict-26 \
+            ONLY_ACTIVE_ARCH=NO \
+            SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            SWIFT_COMPILATION_MODE=singlefile \
+            GCC_OPTIMIZATION_LEVEL=0 \
             ARCHS=arm64 \
             DEBUG_INFORMATION_FORMAT=dwarf \
             EASYDICT_RELEASE_PACKAGING=YES \
