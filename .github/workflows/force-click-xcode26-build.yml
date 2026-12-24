@@ -38,7 +38,7 @@ jobs:
           app="$RUNNER_TEMP/EasydictBuild/Build/Products/Release/Easydict.app"
           test -d "$app"
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
-          /usr/bin/lipo -verify_arch arm64 "$app/Contents/MacOS/Easydict"
+          /usr/bin/lipo "$app/Contents/MacOS/Easydict" -verify_arch arm64
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" Easydict-1323749-xcode26-arm64.zip
           shasum -a 256 Easydict-1323749-xcode26-arm64.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
