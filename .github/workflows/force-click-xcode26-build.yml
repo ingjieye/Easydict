@@ -7,16 +7,34 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_ARCHIVE: Easydict-1323749-xcode26-arm64.zip
+  ARCHIVE_CACHE_KEY: easydict-1323749-arm64-xcode263-legacy-icon-v1
+
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
+    outputs:
+      upload-outcome: ${{ steps.upload.outcome }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: 1323749c3e152662f88e08fb6fe50682c8c91b35
           persist-credentials: false
+      - name: Restore packaged application when available
+        id: package-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ${{ env.APP_ARCHIVE }}
+            SHA256SUMS.txt
+          key: ${{ env.ARCHIVE_CACHE_KEY }}
+          enableCrossOsArchive: true
       - name: Build Easydict for Apple silicon
+        if: steps.package-cache.outputs.cache-hit != 'true'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           xcodebuild -version
           git rev-parse HEAD
@@ -30,22 +48,61 @@ jobs:
             EXCLUDED_SOURCE_FILE_NAMES=Easydict-27.icon \
             ASSETCATALOG_COMPILER_APPICON_NAME=Easydict-26 \
             ARCHS=arm64 \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             EASYDICT_RELEASE_PACKAGING=YES \
             EASYDICT_SKIP_SENTRY_UPLOAD=YES \
             CODE_SIGNING_ALLOWED=NO
       - name: Package application
+        if: steps.package-cache.outputs.cache-hit != 'true'
         run: |
           app="$RUNNER_TEMP/EasydictBuild/Build/Products/Release/Easydict.app"
           test -d "$app"
           /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist"
           /usr/bin/lipo "$app/Contents/MacOS/Easydict" -verify_arch arm64
-          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" Easydict-1323749-xcode26-arm64.zip
-          shasum -a 256 Easydict-1323749-xcode26-arm64.zip > SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$APP_ARCHIVE"
+          shasum -a 256 "$APP_ARCHIVE" > SHA256SUMS.txt
+      - name: Save package before transfer
+        if: steps.package-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ${{ env.APP_ARCHIVE }}
+            SHA256SUMS.txt
+          key: ${{ env.ARCHIVE_CACHE_KEY }}
+          enableCrossOsArchive: true
+      - name: Upload install package
+        id: upload
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Easydict-1323749-xcode26-arm64
           path: |
-            Easydict-1323749-xcode26-arm64.zip
+            ${{ env.APP_ARCHIVE }}
+            SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  transfer:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.upload-outcome == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ${{ env.APP_ARCHIVE }}
+            SHA256SUMS.txt
+          key: ${{ env.ARCHIVE_CACHE_KEY }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Easydict-1323749-xcode26-arm64
+          path: |
+            ${{ env.APP_ARCHIVE }}
             SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
